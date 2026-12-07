@@ -1,69 +1,99 @@
 package org.example;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 
 public class StreamEncryptor {
 
-    // a. Метод (клас), який реалізує шифрування
-    static class EncryptingOutputStream extends FilterOutputStream {
-        private int key;
+    static class EncryptingWriter extends FilterWriter {
+        private final char key;
 
-        public EncryptingOutputStream(OutputStream out, int key) {
+        public EncryptingWriter(Writer out, char key) {
             super(out);
             this.key = key;
         }
 
         @Override
-        public void write(int b) throws IOException {
-            // Замінюємо символ на такий, код якого більший на значення ключа
-            super.write(b + key);
+        public void write(int c) throws IOException {
+            super.write(c + key);
+        }
+
+        @Override
+        public void write(char[] cbuf, int off, int len) throws IOException {
+            for (int i = off; i < off + len; i++) {
+                write(cbuf[i]);
+            }
+        }
+
+        @Override
+        public void write(String str, int off, int len) throws IOException {
+            for (int i = off; i < off + len; i++) {
+                write(str.charAt(i));
+            }
         }
     }
 
-    // b. Метод (клас), який реалізує дешифрування
-    static class DecryptingInputStream extends FilterInputStream {
-        private int key;
+    static class DecryptingReader extends FilterReader {
+        private final char key;
 
-        public DecryptingInputStream(InputStream in, int key) {
+        public DecryptingReader(Reader in, char key) {
             super(in);
             this.key = key;
         }
 
         @Override
         public int read() throws IOException {
-            int b = super.read();
-            if (b == -1) return -1; // Кінець потоку
-
-            // Повертаємо оригінальний символ, віднімаючи ключ
-            return b - key;
+            int c = super.read();
+            return (c == -1) ? -1 : (c - key);
         }
+
+        @Override
+        public int read(char[] cbuf, int off, int len) throws IOException {
+            int count = super.read(cbuf, off, len);
+            if (count == -1) {
+                return -1;
+            }
+            for (int i = off; i < off + count; i++) {
+                cbuf[i] = (char) (cbuf[i] - key);
+            }
+            return count;
+        }
+    }
+
+    // a. Метод, який реалізує шифрування
+    public static void encrypt(String text, String fileName, char key) throws IOException {
+        try (Writer writer = new EncryptingWriter(
+                new FileWriter(fileName, StandardCharsets.UTF_8), key)) {
+            writer.write(text);
+        }
+    }
+
+    // b. Метод, який реалізує дешифрування
+    public static String decrypt(String fileName, char key) throws IOException {
+        StringBuilder result = new StringBuilder();
+        try (Reader reader = new DecryptingReader(
+                new FileReader(fileName, StandardCharsets.UTF_8), key)) {
+            int data;
+            while ((data = reader.read()) != -1) {
+                result.append((char) data);
+            }
+        }
+        return result.toString();
     }
 
     public static void main(String[] args) {
         String fileName = "encrypted.txt";
-        int encryptionKey = 5; // Ключове значення
+        char keyChar = 'K'; // Ключовий символ (код 75)
         String originalText = "This is a secret message. Це секретне повідомлення.";
 
-        // c. Використання потоків FilterOutputStream для шифрування
-        try (EncryptingOutputStream eos = new EncryptingOutputStream(new FileOutputStream(fileName), encryptionKey)) {
-            // Записуємо байти у файл (вони будуть зашифровані на льоту)
-            eos.write(originalText.getBytes());
-            System.out.println("Текст успішно зашифровано та збережено у файл " + fileName);
-        } catch (IOException e) {
-            System.out.println("Помилка шифрування: " + e.getMessage());
-        }
+        try {
+            encrypt(originalText, fileName, keyChar);
+            System.out.println("Текст успішно зашифровано ключем '" + keyChar + "' та збережено у файл " + fileName);
 
-        // c. Використання потоків FilterInputStream для дешифрування
-        try (DecryptingInputStream dis = new DecryptingInputStream(new FileInputStream(fileName), encryptionKey)) {
-            System.out.print("Дешифрований текст: ");
-            int data;
-            // Читаємо байти з файлу (вони будуть дешифровані на льоту)
-            while ((data = dis.read()) != -1) {
-                System.out.print((char) data);
-            }
-            System.out.println();
+            String decryptedText = decrypt(fileName, keyChar);
+            System.out.println("Дешифрований текст: " + decryptedText);
         } catch (IOException e) {
-            System.out.println("Помилка дешифрування: " + e.getMessage());
+            System.out.println("Помилка роботи з файлом: " + e.getMessage());
         }
     }
 }
